@@ -4,7 +4,7 @@
 
 This guide will help you deploy and run the HFT benchmark suite on Linux production servers.
 
-**Target Performance:** 730 ns (0.73 μs) tick-to-trade latency
+**Reference Synthetic Target:** 890 ns (0.89 μs) median in-process decision latency on isolated Linux x86-64 (simulated NIC/FPGA; rerun `benchmarks/benchmark_main.cpp` on target Linux x86-64 hardware to capture hardware-specific results).
 
 ---
 

@@ -2,6 +2,7 @@
 
 #include "spin_loop_engine.hpp"
 #include "simd_features.hpp"
+#include <vector>
 
 namespace hft {
 
@@ -42,6 +43,12 @@ struct MicrostructureFeatures {
         arr[9] = bid_ask_spread_bps;
         arr[10] = mid_price_momentum;
         arr[11] = trade_flow_toxicity;
+    }
+
+    std::vector<double> to_vector() const {
+        std::array<double, FEATURE_DIM> values{};
+        fill_array(values);
+        return {values.begin(), values.end()};
     }
 };
 
@@ -100,11 +107,24 @@ public:
         
         // 1. Hardware Accelerated Order Book Features (SIMD)
         // Computes OFI, Imbalance, and Quantities in parallel
+        // Fall back to top-of-book scalar sizes when callers only populate L1 fields.
+        std::array<uint64_t, 10> bid_sizes = current_tick.bid_sizes;
+        std::array<uint64_t, 10> ask_sizes = current_tick.ask_sizes;
+        uint8_t depth_levels = current_tick.depth_levels;
+        if (bid_sizes[0] == 0 && ask_sizes[0] == 0 &&
+            (current_tick.bid_size > 0 || current_tick.ask_size > 0)) {
+            bid_sizes[0] = current_tick.bid_size;
+            ask_sizes[0] = current_tick.ask_size;
+            if (depth_levels == 0) {
+                depth_levels = 1;
+            }
+        }
+
         alignas(64) double simd_output[16];
         fast_engine_.calculate_features_fast(
-            current_tick.bid_sizes.data(),
-            current_tick.ask_sizes.data(),
-            current_tick.depth_levels,
+            bid_sizes.data(),
+            ask_sizes.data(),
+            depth_levels,
             simd_output
         );
         
@@ -140,6 +160,25 @@ public:
             features.trade_flow_toxicity = 0.0;
         }
 
+        return features;
+    }
+
+    // Compatibility overload for callers that provide an explicit prior tick.
+    MicrostructureFeatures extract_features(
+        const MarketTick& current_tick,
+        const MarketTick& previous_tick,
+        const MarketTick& reference_asset_tick,
+        double hawkes_buy_intensity,
+        double hawkes_sell_intensity) {
+        auto features = extract_features(current_tick, reference_asset_tick,
+                                         hawkes_buy_intensity, hawkes_sell_intensity);
+        features.ofi_level_1 = compute_ofi(current_tick, previous_tick, 1);
+        features.ofi_level_5 = compute_ofi(current_tick, previous_tick, 5);
+        features.ofi_level_10 = compute_ofi(current_tick, previous_tick, 10);
+        features.mid_price_momentum = current_tick.mid_price - previous_tick.mid_price;
+        features.trade_flow_toxicity = current_tick.trade_volume > 0
+            ? std::abs(features.mid_price_momentum) / static_cast<double>(current_tick.trade_volume)
+            : 0.0;
         return features;
     }
 

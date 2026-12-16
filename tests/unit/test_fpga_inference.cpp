@@ -112,7 +112,7 @@ TEST_F(FPGAInferenceTest, ExtractFeaturesBasic) {
     reference_tick.ask_price = 200.2;
     reference_tick.mid_price = 200.0;
 
-    auto features = hft::FPGA_DNN_Inference::extract_features(
+    auto features = engine_->extract_features(
         current_tick, previous_tick, reference_tick, 10.0, 8.0);
 
     // Check spread ratio
@@ -147,7 +147,7 @@ TEST_F(FPGAInferenceTest, ExtractFeaturesWithTrade) {
 
     hft::MarketTick reference_tick;
 
-    auto features = hft::FPGA_DNN_Inference::extract_features(
+    auto features = engine_->extract_features(
         current_tick, previous_tick, reference_tick, 10.0, 8.0);
 
     // Check trade flow toxicity
@@ -166,7 +166,7 @@ TEST_F(FPGAInferenceTest, ComputeOFI) {
     previous_tick.ask_sizes[0] = 160;
 
     // Test private method indirectly through extract_features
-    auto features = hft::FPGA_DNN_Inference::extract_features(
+    auto features = engine_->extract_features(
         current_tick, previous_tick, current_tick, 10.0, 8.0);
 
     // OFI = weight * (bid_delta - ask_delta)
@@ -244,7 +244,7 @@ TEST_F(FPGAInferenceTest, ExtractFeaturesEdgeCases) {
     reference_tick.bid_price = 200.0;
     reference_tick.ask_price = 200.0; // Zero reference spread
 
-    auto features = hft::FPGA_DNN_Inference::extract_features(
+    auto features = engine_->extract_features(
         current_tick, previous_tick, reference_tick, 10.0, 8.0);
 
     // Should handle zero spreads gracefully

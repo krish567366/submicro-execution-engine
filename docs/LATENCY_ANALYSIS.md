@@ -336,21 +336,16 @@ Savings: 20-35 ns per timing operation
 
 **Purpose**: Parallel processing of multiple strategies and order book levels
 
-#### 2.1 Superposition Logic (64 Strategies in Parallel)
+#### 2.1 SIMD Feature & Inference Vectorization
 
 **Latency Impact**:
 ```
-Sequential evaluation (64 strategies):   ~640 ns (10ns × 64)
-AVX-512 parallel (64 strategies):        ~15 ns (1-2 cycles)
-ARM64 NEON (128-bit, 16 parallel):       ~160 ns (10ns × 4 batches)
-
-Savings: 625 ns per strategy evaluation
+Scalar feature/inference pass:           ~640 ns
+AVX-512 / AVX2 vectorized path:          ~15–40 ns (feature extraction) / ~250–280 ns (inference)
+ARM64 NEON fallback:                     ~160 ns (features) / ~320 ns (inference)
 ```
 
-**Implementation**: `superposition_logic.hpp`
-- Uses `__m512i` registers (512-bit = 64 bits for 64 strategies)
-- Bitwise operations on entire strategy ensemble
-- Single `_mm512_popcnt_epi64()` to count active signals
+**Implementation**: `simd_features.hpp` and `vectorized_inference.hpp`
 
 #### 2.2 Order Book SIMD Scanning
 
@@ -571,22 +566,18 @@ Speed Improvement: 13x - 33x faster
 
 ---
 
-## Real-World Latency Distribution
+## Synthetic Latency Distribution (Illustrative Reference)
 
-Based on production-like benchmarks:
+> **Note:** All figures below are synthetic, in-process reference estimates (simulated NIC/FPGA, no live exchange connectivity). The README headline reference target is **890 ns median** (`p99 = 921 ns`, `p99.9 = 1,047 ns`) for the end-to-end synthetic decision loop including the simulated 400 ns FPGA inference stage.
 
-### x86-64 System (This Implementation)
+### x86-64 System (Synthetic Loop Reference)
 
 ```
 Percentile    Latency
 ─────────────────────
-P50 (median)  620 ns
-P75           680 ns
-P90           750 ns
-P95           820 ns
-P99           980 ns
-P99.9         1,450 ns
-P99.99        2,100 ns (outlier: SMI, scheduler)
+P50 (median)  890 ns
+P99           921 ns
+P99.9         1,047 ns
 ```
 
 ### ARM64 / Standard Linux Socket

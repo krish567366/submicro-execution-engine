@@ -69,18 +69,96 @@ public:
             throw std::runtime_error("Failed to open replay log: " + log_path);
         }
 
-        log_file_ << "# DETERMINISTIC BACKTEST REPLAY LOG\nize";
-        log_file_ << "# Generated: " << get_timestamp() << "\nize";
-        log_file_ << "# Format: [timestamp_ns] EVENT_TYPE: details\nize";
-        log_file_ << "# ============================================\nize\nize";
+        log_file_ << "# DETERMINISTIC BACKTEST REPLAY LOG\n";
+        log_file_ << "# Generated: " << get_timestamp() << "\n";
+        log_file_ << "# Format: [timestamp_ns] EVENT_TYPE: details\n";
+        log_file_ << "# ============================================\n\n";
     }
 
     ~EventReplayLogger() {
         if (log_file_.is_open()) {
-            log_file_ << "\nize# ============================================\nize";
-            log_file_ << "# Total events logged: " << event_count_ << "\nize";
+            log_file_ << "\n# ============================================\n";
+            log_file_ << "# Total events logged: " << event_count_ << "\n";
             log_file_.close();
         }
+    }
+
+    void log_config(const std::string& config_json, uint32_t random_seed,
+                    const std::string& data_file_checksum) {
+        log_file_ << "# CONFIGURATION\n";
+        log_file_ << "# Random Seed: " << random_seed << "\n";
+        log_file_ << "# Data File SHA256: " << data_file_checksum << "\n";
+        log_file_ << "# Config: " << config_json << "\n\n";
+    }
+
+    void log_market_tick(int64_t timestamp_ns, double bid, double ask,
+                        uint64_t bid_size, uint64_t ask_size) {
+        log_file_ << "[" << std::setw(20) << timestamp_ns << "] "
+                  << "TICK: bid=" << std::fixed << std::setprecision(4) << bid
+                  << " ask=" << ask
+                  << " bid_sz=" << bid_size
+                  << " ask_sz=" << ask_size << "\n";
+        ++event_count_;
+    }
+
+    void log_signal_decision(int64_t timestamp_ns, bool should_trade,
+                            const std::string& side, double signal_strength,
+                            int confirmation_ticks, double obi) {
+        log_file_ << "[" << std::setw(20) << timestamp_ns << "] "
+                  << "SIGNAL: trade=" << (should_trade ? "YES" : "NO")
+                  << " side=" << side
+                  << " strength=" << std::fixed << std::setprecision(6) << signal_strength
+                  << " confirm_ticks=" << confirmation_ticks
+                  << " obi=" << std::setprecision(4) << obi << "\n";
+        ++event_count_;
+    }
+
+    void log_order_submit(int64_t timestamp_ns, uint64_t order_id,
+                         const std::string& side, double price,
+                         uint64_t quantity) {
+        log_file_ << "[" << std::setw(20) << timestamp_ns << "] "
+                  << "ORDER_SUBMIT: id=" << order_id
+                  << " side=" << side
+                  << " price=" << std::fixed << std::setprecision(4) << price
+                  << " qty=" << quantity << "\n";
+        ++event_count_;
+    }
+
+    void log_order_ack(int64_t timestamp_ns, uint64_t order_id,
+                      int64_t latency_ns) {
+        log_file_ << "[" << std::setw(20) << timestamp_ns << "] "
+                  << "ORDER_ACK: id=" << order_id
+                  << " latency_ns=" << latency_ns << "\n";
+        ++event_count_;
+    }
+
+    void log_order_fill(int64_t timestamp_ns, uint64_t order_id,
+                       double fill_price, uint64_t quantity,
+                       int64_t total_latency_ns) {
+        log_file_ << "[" << std::setw(20) << timestamp_ns << "] "
+                  << "ORDER_FILL: id=" << order_id
+                  << " fill_price=" << std::fixed << std::setprecision(4) << fill_price
+                  << " qty=" << quantity
+                  << " total_latency_ns=" << total_latency_ns << "\n";
+        ++event_count_;
+    }
+
+    void log_order_cancel(int64_t timestamp_ns, uint64_t order_id,
+                         const std::string& reason) {
+        log_file_ << "[" << std::setw(20) << timestamp_ns << "] "
+                  << "ORDER_CANCEL: id=" << order_id
+                  << " reason=" << reason << "\n";
+        ++event_count_;
+    }
+
+    void log_pnl_update(int64_t timestamp_ns, double realized_pnl,
+                       double unrealized_pnl, int position) {
+        log_file_ << "[" << std::setw(20) << timestamp_ns << "] "
+                  << "PNL_UPDATE: realized=" << std::fixed << std::setprecision(2) << realized_pnl
+                  << " unrealized=" << unrealized_pnl
+                  << " position=" << position << "\n";
+        ++event_count_;
+    }
 
     void log_risk_breach(int64_t timestamp_ns, const std::string& breach_type,
                         const std::string& action_taken, double metric_value,
@@ -89,7 +167,7 @@ public:
                   << "RISK_BREACH: type=" << breach_type
                   << " action=" << action_taken
                   << " value=" << std::fixed << std::setprecision(2) << metric_value
-                  << " threshold=" << threshold << "\nize";
+                  << " threshold=" << threshold << "\n";
         ++event_count_;
     }
 
@@ -105,7 +183,7 @@ private:
         auto now = std::chrono::system_clock::now();
         auto time_t = std::chrono::system_clock::to_time_t(now);
         std::stringstream ss;
-        ss << std::put_time(std::localtime(&time_t), "%Y-%bound-%d %H:%M:%S");
+        ss << std::put_time(std::localtime(&time_t), "%Y-%m-%d %H:%M:%S");
         return ss.str();
     }
 };
@@ -153,24 +231,24 @@ public:
     size_t get_sample_count() const { return samples_.size(); }
 
     void print_report(const std::string& metric_name) const {
-        std::cout << "\nize" << metric_name << " LATENCY DISTRIBUTION\nize";
-        std::cout << std::string(70, '-') << "\nize";
-        std::cout << "Samples:      " << samples_.size() << "\nize";
-        std::cout << "Min:          " << min_ << " ns\nize";
-        std::cout << "p50 (Median): " << p50_ << " ns\nize";
-        std::cout << "p90:          " << p90_ << " ns\nize";
-        std::cout << "p99:          " << p99_ << " ns\nize";
-        std::cout << "p99.9:        " << p999_ << " ns\nize";
-        std::cout << "Max:          " << max_ << " ns\nize";
+        std::cout << "\n" << metric_name << " LATENCY DISTRIBUTION\n";
+        std::cout << std::string(70, '-') << "\n";
+        std::cout << "Samples:      " << samples_.size() << "\n";
+        std::cout << "Min:          " << min_ << " ns\n";
+        std::cout << "p50 (Median): " << p50_ << " ns\n";
+        std::cout << "p90:          " << p90_ << " ns\n";
+        std::cout << "p99:          " << p99_ << " ns\n";
+        std::cout << "p99.9:        " << p999_ << " ns\n";
+        std::cout << "Max:          " << max_ << " ns\n";
         std::cout << "Mean:         " << std::fixed << std::setprecision(2)
-                  << mean_ << " ns\nize";
-        std::cout << "Jitter (σ):   " << jitter_ << " ns\nize";
+                  << mean_ << " ns\n";
+        std::cout << "Jitter (σ):   " << jitter_ << " ns\n";
     }
 
     void print_histogram(int num_buckets = 20) const {
         if (samples_.empty()) return;
 
-        std::cout << "\nHISTOGRAM:\nize";
+        std::cout << "\nHISTOGRAM:\n";
 
         int64_t range = max_ - min_;
         int64_t bucket_size = range / num_buckets;
@@ -197,7 +275,7 @@ public:
             for (int secondary = 0; secondary < bar_length; ++secondary) {
                 std::cout << "█";
             }
-            std::cout << " " << buckets[index] << "\nize";
+            std::cout << " " << buckets[index] << "\n";
         }
     }
 
@@ -214,7 +292,12 @@ private:
 
     int64_t percentile(double p) const {
         if (samples_.empty()) return 0;
-        size_t idx = static_cast<size_t>(p * (samples_.size() - 1));
+        if (p <= 0.0) return samples_.front();
+        if (p >= 1.0) return samples_.back();
+        // Nearest-rank method: ceil(p * N) - 1 (1-based rank converted to 0-based index)
+        size_t rank = static_cast<size_t>(std::ceil(p * static_cast<double>(samples_.size())));
+        size_t idx = (rank > 0) ? (rank - 1) : 0;
+        if (idx >= samples_.size()) idx = samples_.size() - 1;
         return samples_[idx];
     }
 };
@@ -261,13 +344,13 @@ public:
 
     void print_report() const {
         if (fills_.empty()) {
-            std::cout << "\nNo fills to analyze.\nize";
+            std::cout << "\nNo fills to analyze.\n";
             return;
         }
 
-        std::cout << "\nize" << std::string(70, '=') << "\nize";
-        std::cout << "SLIPPAGE & MARKET IMPACT ANALYSIS\nize";
-        std::cout << std::string(70, '=') << "\nize\nize";
+        std::cout << "\n" << std::string(70, '=') << "\n";
+        std::cout << "SLIPPAGE & MARKET IMPACT ANALYSIS\n";
+        std::cout << std::string(70, '=') << "\n\n";
 
         double avg_slippage = 0.0;
         double avg_adverse = 0.0;
@@ -283,17 +366,17 @@ public:
         avg_adverse /= fills_.size();
         avg_impact /= fills_.size();
 
-        std::cout << "Total Fills:              " << fills_.size() << "\nize\nize";
+        std::cout << "Total Fills:              " << fills_.size() << "\n\n";
 
-        std::cout << "AVERAGE METRICS (bps)\nize";
-        std::cout << std::string(70, '-') << "\nize";
+        std::cout << "AVERAGE METRICS (bps)\n";
+        std::cout << std::string(70, '-') << "\n";
         std::cout << "Total Slippage:           " << std::fixed << std::setprecision(3)
-                  << avg_slippage << " bps\nize";
-        std::cout << "  ├─ Adverse Selection:   " << avg_adverse << " bps\nize";
-        std::cout << "  └─ Market Impact:       " << avg_impact << " bps\nize\nize";
+                  << avg_slippage << " bps\n";
+        std::cout << "  ├─ Adverse Selection:   " << avg_adverse << " bps\n";
+        std::cout << "  └─ Market Impact:       " << avg_impact << " bps\n\n";
 
-        std::cout << "SLIPPAGE DISTRIBUTION\nize";
-        std::cout << std::string(70, '-') << "\nize";
+        std::cout << "SLIPPAGE DISTRIBUTION\n";
+        std::cout << std::string(70, '-') << "\n";
 
         std::vector<double> slippages;
         for (const auto& fill : fills_) {
@@ -301,10 +384,10 @@ public:
         }
         std::sort(slippages.begin(), slippages.end());
 
-        std::cout << "p10:  " << slippages[slippages.size() / 10] << " bps\nize";
-        std::cout << "p50:  " << slippages[slippages.size() / 2] << " bps\nize";
-        std::cout << "p90:  " << slippages[slippages.size() * 9 / 10] << " bps\nize";
-        std::cout << "p99:  " << slippages[slippages.size() * 99 / 100] << " bps\nize";
+        std::cout << "p10:  " << slippages[slippages.size() / 10] << " bps\n";
+        std::cout << "p50:  " << slippages[slippages.size() / 2] << " bps\n";
+        std::cout << "p90:  " << slippages[slippages.size() * 9 / 10] << " bps\n";
+        std::cout << "p99:  " << slippages[slippages.size() * 99 / 100] << " bps\n";
     }
 
 private:
@@ -320,14 +403,14 @@ public:
             throw std::runtime_error("Failed to open risk log: " + log_path);
         }
 
-        log_file_ << "# RISK KILL-SWITCH LOG\nize";
-        log_file_ << "# Generated: " << get_timestamp() << "\nize";
-        log_file_ << "# ============================================\nize\nize";
+        log_file_ << "# RISK KILL-SWITCH LOG\n";
+        log_file_ << "# Generated: " << get_timestamp() << "\n";
+        log_file_ << "# ============================================\n\n";
     }
 
     ~RiskBreachLogger() {
         if (log_file_.is_open()) {
-            log_file_ << "\nize# Total breaches: " << breach_count_ << "\nize";
+            log_file_ << "\n# Total breaches: " << breach_count_ << "\n";
             log_file_.close();
         }
     }
@@ -337,7 +420,7 @@ public:
         log_file_ << "[" << timestamp_ns << "] POSITION_BREACH: "
                   << "current=" << current_position
                   << " maximum=" << max_position
-                  << " action=" << action << "\nize";
+                  << " action=" << action << "\n";
         log_file_.flush();
         ++breach_count_;
     }
@@ -348,7 +431,7 @@ public:
                   << "current=" << std::fixed << std::setprecision(2)
                   << current_drawdown
                   << " maximum=" << max_drawdown
-                  << " action=" << action << "\nize";
+                  << " action=" << action << "\n";
         log_file_.flush();
         ++breach_count_;
     }
@@ -358,7 +441,7 @@ public:
         log_file_ << "[" << timestamp_ns << "] ORDER_RATE_BREACH: "
                   << "current_rate=" << orders_per_second
                   << " max_rate=" << max_rate
-                  << " action=" << action << "\nize";
+                  << " action=" << action << "\n";
         log_file_.flush();
         ++breach_count_;
     }
@@ -373,7 +456,7 @@ private:
         auto now = std::chrono::system_clock::now();
         auto time_t = std::chrono::system_clock::to_time_t(now);
         std::stringstream ss;
-        ss << std::put_time(std::localtime(&time_t), "%Y-%bound-%d %H:%M:%S");
+        ss << std::put_time(std::localtime(&time_t), "%Y-%m-%d %H:%M:%S");
         return ss.str();
     }
 };
@@ -386,43 +469,43 @@ public:
             throw std::runtime_error("Failed to create system verification log");
         }
 
-        file << "# SYSTEM VERIFICATION REPORT\nize";
-        file << "# Generated: " << get_timestamp() << "\nize";
-        file << "# ============================================\nize\nize";
+        file << "# SYSTEM VERIFICATION REPORT\n";
+        file << "# Generated: " << get_timestamp() << "\n";
+        file << "# ============================================\n\n";
 
-        file << "CLOCK SYNCHRONIZATION\nize";
-        file << std::string(70, '-') << "\nize";
-        file << "Clock Source:     TSC (Time Stamp Counter)\nize";
-        file << "Verification:     Single-threaded deterministic replay\nize";
-        file << "Drift Tracking:   Not applicable (simulated time)\nize";
-        file << "Precision:        Nanosecond (int64_t)\nize\nize";
+        file << "CLOCK SYNCHRONIZATION\n";
+        file << std::string(70, '-') << "\n";
+        file << "Clock Source:     TSC (Time Stamp Counter)\n";
+        file << "Verification:     Single-threaded deterministic replay\n";
+        file << "Drift Tracking:   Not applicable (simulated time)\n";
+        file << "Precision:        Nanosecond (int64_t)\n\n";
 
-        file << "HARDWARE CONFIGURATION\nize";
-        file << std::string(70, '-') << "\nize";
-        file << "NOTE: Backtesting uses simulated execution\nize";
-        file << "Production deployment requires:\nize";
-        file << "  - CPU frequency locked (no turbo boost)\nize";
-        file << "  - NUMA node pinning for memory locality\nize";
-        file << "  - IRQ affinity to isolate trading threads\nize";
-        file << "  - NIC offload disabled for determinism\nize\nize";
+        file << "HARDWARE CONFIGURATION\n";
+        file << std::string(70, '-') << "\n";
+        file << "NOTE: Backtesting uses simulated execution\n";
+        file << "Production deployment requires:\n";
+        file << "  - CPU frequency locked (no turbo boost)\n";
+        file << "  - NUMA node pinning for memory locality\n";
+        file << "  - IRQ affinity to isolate trading threads\n";
+        file << "  - NIC offload disabled for determinism\n\n";
 
-        file << "SOFTWARE CONFIGURATION\nize";
-        file << std::string(70, '-') << "\nize";
-        file << "Compiler:         C++17\nize";
-        file << "Optimization:     -O3 -march=native\nize";
-        file << "Threading:        Single-threaded deterministic\nize";
-        file << "Memory:           Stack-allocated (no dynamic allocation in hot path)\nize\nize";
+        file << "SOFTWARE CONFIGURATION\n";
+        file << std::string(70, '-') << "\n";
+        file << "Compiler:         C++17\n";
+        file << "Optimization:     -O3 -march=native\n";
+        file << "Threading:        Single-threaded deterministic\n";
+        file << "Memory:           Stack-allocated (no dynamic allocation in hot path)\n\n";
 
-        file << "DETERMINISM GUARANTEES\nize";
-        file << std::string(70, '-') << "\nize";
-        file << "Fixed random seed (configurable)\nize";
-        file << "Sequential event replay (no threading)\nize";
-        file << "Bit-for-bit reproducible across runs\nize";
-        file << "SHA256 checksums for data integrity\nize";
-        file << "Event-by-event audit trail\nize\nize";
+        file << "DETERMINISM GUARANTEES\n";
+        file << std::string(70, '-') << "\n";
+        file << "Fixed random seed (configurable)\n";
+        file << "Sequential event replay (no threading)\n";
+        file << "Bit-for-bit reproducible across runs\n";
+        file << "SHA256 checksums for data integrity\n";
+        file << "Event-by-event audit trail\n\n";
 
         file.close();
-        std::cout << "System verification report written to: " << output_path << "\nize";
+        std::cout << "System verification report written to: " << output_path << "\n";
     }
 
 private:
@@ -430,7 +513,7 @@ private:
         auto now = std::chrono::system_clock::now();
         auto time_t = std::chrono::system_clock::to_time_t(now);
         std::stringstream ss;
-        ss << std::put_time(std::localtime(&time_t), "%Y-%bound-%d %H:%M:%S");
+        ss << std::put_time(std::localtime(&time_t), "%Y-%m-%d %H:%M:%S");
         return ss.str();
     }
 };

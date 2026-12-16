@@ -18,31 +18,42 @@ endif()
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
 # ====
-# Ultra-Low-Latency Compiler Flags
+# Compiler Flags (Deterministic IEEE-754 by default)
 # ====
+option(ENABLE_FAST_MATH "Enable -ffast-math (non-IEEE-754; breaks bit-identical determinism)" OFF)
+option(ENABLE_NATIVE_ARCH "Enable -march=native -mtune=native for host-specific tuning" OFF)
+
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    # Aggressive optimization flags for sub-microsecond latency
-    # Note: Enabled exceptions because the project uses them
-    set(CMAKE_CXX_FLAGS_RELEASE 
-        "-O3 -DNDEBUG -march=native -mtune=native -flto -ffast-math \
-        -funroll-loops -finline-functions -fomit-frame-pointer \
-        -pthread"
+    # Default Release flags preserve IEEE-754 determinism (no -ffast-math / -march=native)
+    set(CMAKE_CXX_FLAGS_RELEASE
+        "-O3 -DNDEBUG -flto -funroll-loops -finline-functions -fomit-frame-pointer -pthread"
     )
-    
-    # Additional flags for determinism and cache optimization
+
+    if(ENABLE_FAST_MATH)
+        string(APPEND CMAKE_CXX_FLAGS_RELEASE " -ffast-math")
+        message(WARNING "ENABLE_FAST_MATH=ON: strict IEEE-754 determinism is disabled.")
+    endif()
+
+    if(ENABLE_NATIVE_ARCH)
+        string(APPEND CMAKE_CXX_FLAGS_RELEASE " -march=native -mtune=native")
+    endif()
+
+    # Additional flags for warnings and allocator hygiene
     add_compile_options(
         -Wall -Wextra -Wpedantic
         -Wno-unused-parameter
-        -fno-builtin-malloc -fno-builtin-calloc 
+        -fno-builtin-malloc -fno-builtin-calloc
         -fno-builtin-realloc -fno-builtin-free
     )
-    
-    # Link-time optimization
-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
-    
-    # Debug flags (with some optimizations for realistic testing)
-    set(CMAKE_CXX_FLAGS_DEBUG "-g -O1 -march=native -pthread")
-    
+
+    # Link-time optimization (Release only; avoids slow Debug links)
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+    endif()
+
+    # Debug flags (portable, no -march=native by default)
+    set(CMAKE_CXX_FLAGS_DEBUG "-g -O1 -pthread")
+
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "MSVC")
     # MSVC optimization flags
     set(CMAKE_CXX_FLAGS_RELEASE "/O2 /Oi /Ot /GL /DNDEBUG /arch:AVX2")
@@ -90,10 +101,13 @@ find_package(Threads REQUIRED)
 # ====
 if(APPLE)
     set(Boost_NO_SYSTEM_PATHS ON)
-    set(BOOST_ROOT /opt/homebrew)
+    set(Boost_ROOT /opt/homebrew)
 endif()
 
-find_package(Boost REQUIRED)
+find_package(Boost CONFIG QUIET)
+if(NOT Boost_FOUND)
+    find_package(Boost REQUIRED)
+endif()
 find_package(OpenSSL REQUIRED)
 if(APPLE)
     include_directories(/opt/homebrew/include)
@@ -119,7 +133,6 @@ set(SOURCES
 # ====
 add_executable(hft_system ${SOURCES})
 add_executable(backtest_demo src/backtest_demo.cpp)
-add_executable(perf_benchmark src/perf_benchmark.cpp)
 
 # ====
 # Linking
@@ -127,7 +140,6 @@ add_executable(perf_benchmark src/perf_benchmark.cpp)
 if(UNIX)
     target_link_libraries(hft_system PRIVATE Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
     target_link_libraries(backtest_demo PRIVATE Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
-    target_link_libraries(perf_benchmark PRIVATE Threads::Threads OpenSSL::SSL OpenSSL::Crypto)
     
     if(Boost_FOUND)
         target_include_directories(hft_system PRIVATE ${Boost_INCLUDE_DIRS})
