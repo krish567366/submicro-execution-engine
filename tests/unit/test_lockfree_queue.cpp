@@ -1,123 +1,98 @@
+#include <gtest/gtest.h>
 #include "lockfree_queue.hpp"
-#include <iostream>
-#include <cassert>
 #include <thread>
 #include <vector>
-#include <chrono>
 
-// Unit tests for Lock-Free Queue (SPSC Queue)
+namespace {
 
-void test_basic_operations() {
-    std::cout << "Testing basic SPSC queue operations..." << std::endl;
-
+TEST(LockFreeQueueTest, BasicOperations) {
     hft::SPSCQueue<int, 8> queue;
 
-    // Test empty queue
-    assert(queue.empty());
-    assert(queue.size() == 0);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_EQ(queue.size(), 0u);
 
-    // Test push and pop
-    int value;
-    assert(queue.push(42));
-    assert(!queue.empty());
-    assert(queue.size() == 1);
+    int value = 0;
+    EXPECT_TRUE(queue.push(42));
+    EXPECT_FALSE(queue.empty());
+    EXPECT_EQ(queue.size(), 1u);
 
-    assert(queue.pop(value));
-    assert(value == 42);
-    assert(queue.empty());
-    assert(queue.size() == 0);
-
-    std::cout << "Basic operations passed" << std::endl;
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 42);
+    EXPECT_TRUE(queue.empty());
+    EXPECT_EQ(queue.size(), 0u);
 }
 
-void test_capacity_limits() {
-    std::cout << "Testing capacity limits..." << std::endl;
+TEST(LockFreeQueueTest, CapacityLimits) {
+    hft::SPSCQueue<int, 4> queue; // Usable capacity = 3 (power of 2 - 1)
 
-    hft::SPSCQueue<int, 4> queue; // Capacity = 3 (power of 2 - 1)
+    EXPECT_TRUE(queue.push(1));
+    EXPECT_TRUE(queue.push(2));
+    EXPECT_TRUE(queue.push(3));
+    EXPECT_EQ(queue.size(), 3u);
 
-    // Fill the queue
-    assert(queue.push(1));
-    assert(queue.push(2));
-    assert(queue.push(3));
-    assert(queue.size() == 3);
+    EXPECT_FALSE(queue.push(4));
+    EXPECT_EQ(queue.size(), 3u);
 
-    // Queue should be full now
-    assert(!queue.push(4)); // Should fail
-    assert(queue.size() == 3);
-
-    // Empty the queue
-    int value;
-    assert(queue.pop(value)); assert(value == 1);
-    assert(queue.pop(value)); assert(value == 2);
-    assert(queue.pop(value)); assert(value == 3);
-    assert(queue.empty());
-
-    std::cout << "Capacity limits passed" << std::endl;
+    int value = 0;
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 1);
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 2);
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 3);
+    EXPECT_TRUE(queue.empty());
 }
 
-void test_fifo_order() {
-    std::cout << "Testing FIFO ordering..." << std::endl;
-
+TEST(LockFreeQueueTest, FifoOrder) {
     hft::SPSCQueue<int, 8> queue;
 
-    // Push values in order
     for (int i = 1; i <= 5; ++i) {
-        assert(queue.push(i));
+        EXPECT_TRUE(queue.push(i));
     }
 
-    // Pop values and verify order
-    int value;
+    int value = 0;
     for (int i = 1; i <= 5; ++i) {
-        assert(queue.pop(value));
-        assert(value == i);
+        EXPECT_TRUE(queue.pop(value));
+        EXPECT_EQ(value, i);
     }
 
-    assert(queue.empty());
-
-    std::cout << "FIFO ordering passed" << std::endl;
+    EXPECT_TRUE(queue.empty());
 }
 
-void test_empty_pop() {
-    std::cout << "Testing empty queue pop..." << std::endl;
-
+TEST(LockFreeQueueTest, EmptyPop) {
     hft::SPSCQueue<int, 8> queue;
 
-    int value;
-    assert(!queue.pop(value)); // Should fail on empty queue
-
-    std::cout << "Empty queue pop passed" << std::endl;
+    int value = 0;
+    EXPECT_FALSE(queue.pop(value));
 }
 
-void test_wraparound() {
-    std::cout << "Testing buffer wraparound..." << std::endl;
+TEST(LockFreeQueueTest, Wraparound) {
+    hft::SPSCQueue<int, 4> queue;
 
-    hft::SPSCQueue<int, 4> queue; // Small buffer to test wraparound
+    EXPECT_TRUE(queue.push(1));
+    EXPECT_TRUE(queue.push(2));
+    EXPECT_TRUE(queue.push(3));
 
-    // Fill and partially empty to test wraparound
-    assert(queue.push(1));
-    assert(queue.push(2));
-    assert(queue.push(3));
+    int value = 0;
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 1);
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 2);
 
-    int value;
-    assert(queue.pop(value)); assert(value == 1);
-    assert(queue.pop(value)); assert(value == 2);
+    EXPECT_TRUE(queue.push(4));
+    EXPECT_TRUE(queue.push(5));
 
-    // Now push more to test wraparound
-    assert(queue.push(4));
-    assert(queue.push(5));
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 3);
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 4);
+    EXPECT_TRUE(queue.pop(value));
+    EXPECT_EQ(value, 5);
 
-    assert(queue.pop(value)); assert(value == 3);
-    assert(queue.pop(value)); assert(value == 4);
-    assert(queue.pop(value)); assert(value == 5);
-
-    assert(queue.empty());
-
-    std::cout << "Buffer wraparound passed" << std::endl;
+    EXPECT_TRUE(queue.empty());
 }
 
-void test_complex_types() {
-    std::cout << "Testing complex data types..." << std::endl;
-
+TEST(LockFreeQueueTest, ComplexTypes) {
     struct TestStruct {
         int a;
         double b;
@@ -129,40 +104,36 @@ void test_complex_types() {
     hft::SPSCQueue<TestStruct, 8> queue;
 
     TestStruct input{42, 3.14};
-    TestStruct output;
+    TestStruct output{0, 0.0};
 
-    assert(queue.push(input));
-    assert(queue.pop(output));
-    assert(input == output);
-
-    std::cout << "Complex data types passed" << std::endl;
+    EXPECT_TRUE(queue.push(input));
+    EXPECT_TRUE(queue.pop(output));
+    EXPECT_EQ(input, output);
 }
 
-void test_concurrent_access() {
-    std::cout << "Testing concurrent producer-consumer access..." << std::endl;
-
+TEST(LockFreeQueueTest, ConcurrentAccess) {
     hft::SPSCQueue<int, 1024> queue;
     const int num_items = 10000;
 
     std::vector<int> produced;
     std::vector<int> consumed;
+    produced.reserve(num_items);
+    consumed.reserve(num_items);
 
-    // Producer thread
     std::thread producer([&]() {
         for (int i = 0; i < num_items; ++i) {
             while (!queue.push(i)) {
-                std::this_thread::yield(); // Wait for space
+                std::this_thread::yield();
             }
             produced.push_back(i);
         }
     });
 
-    // Consumer thread
     std::thread consumer([&]() {
         for (int i = 0; i < num_items; ++i) {
-            int value;
+            int value = 0;
             while (!queue.pop(value)) {
-                std::this_thread::yield(); // Wait for data
+                std::this_thread::yield();
             }
             consumed.push_back(value);
         }
@@ -171,36 +142,9 @@ void test_concurrent_access() {
     producer.join();
     consumer.join();
 
-    // Verify all items were transferred correctly
-    assert(produced.size() == num_items);
-    assert(consumed.size() == num_items);
-    assert(produced == consumed);
-
-    std::cout << "Concurrent access passed" << std::endl;
+    EXPECT_EQ(produced.size(), static_cast<size_t>(num_items));
+    EXPECT_EQ(consumed.size(), static_cast<size_t>(num_items));
+    EXPECT_EQ(produced, consumed);
 }
 
-int main() {
-    std::cout << "Running Lock-Free Queue Unit Tests" << std::endl;
-    std::cout << "===================================" << std::endl;
-
-    try {
-        test_basic_operations();
-        test_capacity_limits();
-        test_fifo_order();
-        test_empty_pop();
-        test_wraparound();
-        test_complex_types();
-        test_concurrent_access();
-
-        std::cout << std::endl;
-        std::cout << " All lock-free queue tests passed!" << std::endl;
-        return 0;
-
-    } catch (const std::exception& e) {
-        std::cerr << " Test failed: " << e.what() << std::endl;
-        return 1;
-    } catch (...) {
-        std::cerr << " Test failed with unknown exception" << std::endl;
-        return 1;
-    }
-}
+} // namespace

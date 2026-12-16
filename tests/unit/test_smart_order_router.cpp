@@ -14,8 +14,8 @@ public:
     MockAvellanedaStoikov()
         : DynamicMMStrategy(0.1, 0.5, 1.5, 1.0, 0.01, 100000) {}
 
-    MOCK_METHOD(hft::QuotePair, calculate_quotes, (double, int64_t, double, double), (const));
-    MOCK_METHOD(double, calculate_latency_cost, (double, double), (const));
+    MOCK_METHOD(hft::QuotePair, calculate_quotes, (double, int64_t, double, double), (const, override));
+    MOCK_METHOD(double, calculate_latency_cost, (double, double), (const, override));
 };
 
 class SmartOrderRouterTest : public ::testing::Test {

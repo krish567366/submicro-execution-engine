@@ -255,14 +255,16 @@ TEST_F(WebSocketServerTest, BroadcastTiming) {
     // Test that broadcast intervals are reasonable
     auto start = std::chrono::steady_clock::now();
 
-    // Simulate broadcast loop timing (100ms intervals)
+    // Simulate broadcast loop timing (50ms intervals using sleep_until to avoid cumulative drift)
     for (int i = 0; i < 5; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        auto target = start + std::chrono::milliseconds((i + 1) * 50);
+        std::this_thread::sleep_until(target);
         auto now = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - start);
 
-        // Should be close to expected timing (allowing some variance)
-        EXPECT_NEAR(elapsed.count(), (i + 1) * 100, 20);
+        // Must not fire early and should stay within scheduling jitter bounds
+        EXPECT_GE(elapsed.count(), (i + 1) * 50 - 5);
+        EXPECT_LE(elapsed.count(), (i + 1) * 50 + 50);
     }
 }
 

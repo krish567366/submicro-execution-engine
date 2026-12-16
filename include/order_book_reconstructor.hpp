@@ -310,10 +310,11 @@ public:
         stats.current_bid_levels = bids_.size();
         stats.current_ask_levels = asks_.size();
         
-        auto [best_bid, best_ask] = get_top_of_book();
-        if (best_bid && best_ask) {
-            stats.last_mid_price = (best_bid->price + best_ask->price) / 2.0;
-            stats.last_spread = best_ask->price - best_bid->price;
+        if (!bids_.empty() && !asks_.empty()) {
+            const auto& best_bid = bids_.rbegin()->second;
+            const auto& best_ask = asks_.begin()->second;
+            stats.last_mid_price = (best_bid.price + best_ask.price) / 2.0;
+            stats.last_spread = best_ask.price - best_bid.price;
         } else {
             stats.last_mid_price = 0.0;
             stats.last_spread = 0.0;
@@ -464,7 +465,17 @@ private:
     bool handle_execute(const OrderBookUpdate& update) {
         auto order_it = orders_.find(update.order_id);
         if (order_it == orders_.end()) {
-            // Execution without tracked order (aggressive trade)
+            // Execution against snapshot/untracked order (aggressive trade)
+            // Update price level if present in the book
+            auto& book = update.is_bid ? bids_ : asks_;
+            auto level_it = book.find(update.price);
+            if (level_it != book.end()) {
+                level_it->second.quantity -= update.quantity;
+                if (level_it->second.quantity <= 0.0) {
+                    book.erase(level_it);
+                }
+            }
+
             // Update pressure metrics
             if (update.is_bid) {
                 recent_buy_volume_.push_back(update.quantity);

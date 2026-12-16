@@ -10,6 +10,7 @@
 #include <optional>
 #include <algorithm>
 #include <cmath>
+#include <mutex>
 
 using hft::Timestamp;
 using hft::Duration;
@@ -106,6 +107,7 @@ public:
     }
 
     void add_venue(const VenueInfo& venue) {
+        std::lock_guard<std::mutex> lock(mutex_);
         venues_[venue.venue_id] = venue;
 
         VenueState state;
@@ -127,11 +129,13 @@ public:
     }
 
     void remove_venue(const std::string& venue_id) {
+        std::lock_guard<std::mutex> lock(mutex_);
         venues_.erase(venue_id);
         venue_states_.erase(venue_id);
     }
 
     std::vector<std::string> get_active_venues() const {
+        std::lock_guard<std::mutex> lock(mutex_);
         std::vector<std::string> active;
         for (const auto& [venue_id, venue] : venues_) {
             if (venue.is_active && venue_states_.at(venue_id).is_connected) {
@@ -142,6 +146,7 @@ public:
     }
 
     void send_heartbeat(const std::string& venue_id, Timestamp now) {
+        std::lock_guard<std::mutex> lock(mutex_);
         auto it = venue_states_.find(venue_id);
         if (it == venue_states_.end()) {
             return;
@@ -154,6 +159,7 @@ public:
     }
 
     void receive_heartbeat(const std::string& venue_id, Timestamp sent_time, Timestamp received_time) {
+        std::lock_guard<std::mutex> lock(mutex_);
         auto it = venue_states_.find(venue_id);
         if (it == venue_states_.end()) {
             return;
@@ -179,6 +185,7 @@ public:
     }
 
     void check_heartbeat_timeouts(Timestamp now) {
+        std::lock_guard<std::mutex> lock(mutex_);
         const int64_t timeout_ns = config_.heartbeat_timeout_ms * 1'000'000;
 
         for (auto& [venue_id, state] : venue_states_) {
@@ -277,6 +284,7 @@ public:
         MarketRegime regime,
         const std::unordered_map<std::string, double>& venue_prices
     ) {
+        std::lock_guard<std::mutex> lock(mutex_);
         RoutingDecision decision;
         decision.selected_venue = "";
         decision.rejection_reason = "";
@@ -428,6 +436,7 @@ public:
     }
 
     void record_order_result(const std::string& venue_id, bool filled, bool timeout) {
+        std::lock_guard<std::mutex> lock(mutex_);
         auto it = venue_states_.find(venue_id);
         if (it == venue_states_.end()) {
             return;
@@ -446,6 +455,7 @@ public:
     }
 
     std::optional<VenueState> get_venue_state(const std::string& venue_id) const {
+        std::lock_guard<std::mutex> lock(mutex_);
         auto it = venue_states_.find(venue_id);
         if (it != venue_states_.end()) {
             return it->second;
@@ -532,4 +542,5 @@ private:
 
     std::unordered_map<std::string, VenueInfo> venues_;
     std::unordered_map<std::string, VenueState> venue_states_;
+    mutable std::mutex mutex_;
 };

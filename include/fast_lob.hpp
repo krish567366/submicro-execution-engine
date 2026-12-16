@@ -10,10 +10,14 @@
 // prefetch macros - speeds up about 15ns on our test box
 #if defined(__GNUC__) || defined(__clang__)
     #define PREFETCH(addr) __builtin_prefetch((addr), 0, 3)
+    #define PREFETCH_READ(addr) __builtin_prefetch((addr), 0, 3)
+    #define PREFETCH_WRITE(addr) __builtin_prefetch((addr), 1, 3)
     #define LIKELY(x) __builtin_expect(!!(x), 1)
     #define UNLIKELY(x) __builtin_expect(!!(x), 0)
 #else
     #define PREFETCH(addr)
+    #define PREFETCH_READ(addr)
+    #define PREFETCH_WRITE(addr)
     #define LIKELY(x) (x)
     #define UNLIKELY(x) (x)
 #endif
@@ -29,6 +33,13 @@ struct alignas(64) PriceLevel {
     char _pad[39];  // pad to 64 bytes
     
     PriceLevel() : px(0), qty(0), cnt(0), active(false) {}
+};
+
+struct FastPriceLevel {
+    double price = 0.0;
+    double quantity = 0.0;
+    uint32_t order_count = 0;
+    bool is_active = false;
 };
 
 // Array-based order book (fixed capacity, O(1) access)
@@ -421,5 +432,4 @@ private:
     }
 };
 
-} // namespace fast_lob
 } // namespace hft

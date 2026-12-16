@@ -31,8 +31,10 @@ public:
         sigma_squared_per_second_ = sigma_per_second_ * sigma_per_second_;
     }
     
+    virtual ~DynamicMMStrategy() = default;
+
     // Calculate optimal bid/ask quotes
-    QuotePair calculate_quotes(
+    virtual QuotePair calculate_quotes(
         double current_mid_price,
         int64_t current_inventory,      // Positive = long, Negative = short
         double time_remaining_seconds,
@@ -98,7 +100,7 @@ public:
     }
     
     // Calculate latency cost per trade
-    double calculate_latency_cost(double current_volatility, double mid_price) const {
+    virtual double calculate_latency_cost(double current_volatility, double mid_price) const {
         const double latency_seconds = system_latency_ns_ * 1e-9;
         
         // Expected price movement during latency: σ * √(Δt)

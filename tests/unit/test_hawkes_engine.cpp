@@ -136,28 +136,23 @@ TEST_F(HawkesEngineTest, ResetFunctionality) {
 }
 
 TEST_F(HawkesEngineTest, IntensityDecayOverTime) {
-    // Add an event
+    // Use a fast decay constant (beta = 100 s^-1) so 10ms decay is substantial
+    hft::HawkesEngine decaying_engine(10.0, 10.0, 0.5, 0.2, 100.0, 1.5, 1000);
+
     hft::TradingEvent buy_event;
     buy_event.arrival_time = hft::now();
     buy_event.event_type = hft::Side::BUY;
 
-    engine_->update(buy_event);
-    double peak_intensity = engine_->get_buy_intensity();
+    decaying_engine.update(buy_event);
+    double peak_intensity = decaying_engine.get_buy_intensity();
 
-    // Wait a bit and check intensity decay
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    // Forecast intensity at a future horizon should decay toward baseline
+    double predicted_10ms = decaying_engine.predict_buy_intensity(std::chrono::milliseconds(10));
+    double predicted_100ms = decaying_engine.predict_buy_intensity(std::chrono::milliseconds(100));
 
-    // Force recalculation by adding another event
-    hft::TradingEvent another_event;
-    another_event.arrival_time = hft::now();
-    another_event.event_type = hft::Side::SELL;
-
-    engine_->update(another_event);
-    double later_intensity = engine_->get_buy_intensity();
-
-    // Intensity should be lower due to decay (though still elevated)
-    EXPECT_LT(later_intensity, peak_intensity);
-    EXPECT_GT(later_intensity, 10.0);
+    EXPECT_LT(predicted_10ms, peak_intensity);
+    EXPECT_LT(predicted_100ms, predicted_10ms);
+    EXPECT_GT(predicted_100ms, 10.0);
 }
 
 TEST_F(HawkesEngineTest, MaximumHistorySize) {

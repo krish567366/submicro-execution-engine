@@ -9,16 +9,20 @@ public:
     HawkesIntensityEngine(double mu_buy = 10.0, double mu_sell = 10.0,
                          double alpha_self = 0.5, double alpha_cross = 0.2,
                          double beta = 1e-3, double gamma = 1.5, size_t max_history = 1000)
-        : mu_buy_(mu_buy), mu_sell_(mu_sell), alpha_self_(alpha_self), alpha_cross_(alpha_cross),
-          beta_(beta), intensity_buy_(mu_buy), intensity_sell_(mu_sell),
+        : mu_buy_(std::max(mu_buy, 1e-10)), mu_sell_(std::max(mu_sell, 1e-10)),
+          alpha_self_(alpha_self), alpha_cross_(alpha_cross),
+          beta_(beta > 0.0 ? beta : 1e-6),
+          max_history_(max_history > 0 ? max_history : 1),
+          buy_event_count_(0), sell_event_count_(0),
+          intensity_buy_(mu_buy_), intensity_sell_(mu_sell_),
           state_buy_(0.0), state_sell_(0.0),
           current_time_(now()) {
-        
-        if (beta_ <= 0) beta_ = 1e-3;
+        (void)gamma;
     }
 
     void update(const TradingEvent& event) {
-        const double dt = (to_nanos(event.arrival_time) - to_nanos(current_time_)) * 1e-9;
+        const double raw_dt = (to_nanos(event.arrival_time) - to_nanos(current_time_)) * 1e-9;
+        const double dt = raw_dt > 0.0 ? raw_dt : 0.0;
         
         // Decay existing state
         const double decay = hft::spin_loop::fast_exp(-beta_ * dt);
@@ -28,8 +32,14 @@ public:
         // Add new event
         if (event.event_type == Side::BUY) {
             state_buy_ += 1.0;
+            if (buy_event_count_ + sell_event_count_ < max_history_) {
+                ++buy_event_count_;
+            }
         } else {
             state_sell_ += 1.0;
+            if (buy_event_count_ + sell_event_count_ < max_history_) {
+                ++sell_event_count_;
+            }
         }
 
         current_time_ = event.arrival_time;
@@ -41,6 +51,10 @@ public:
 
     double get_buy_intensity() const { return intensity_buy_; }
     double get_sell_intensity() const { return intensity_sell_; }
+    double buy_intensity() const { return get_buy_intensity(); }
+    double sell_intensity() const { return get_sell_intensity(); }
+    size_t get_buy_event_count() const { return buy_event_count_; }
+    size_t get_sell_event_count() const { return sell_event_count_; }
 
     double get_intensity_imbalance() const {
         const double total = intensity_buy_ + intensity_sell_;
@@ -50,6 +64,7 @@ public:
 
     double predict_buy_intensity(Duration forecast_horizon) const {
         const double dt = forecast_horizon.count() * 1e-9;
+        if (dt < 0.0) return mu_buy_;
         const double decay = hft::spin_loop::fast_exp(-beta_ * dt);
         const double future_state_buy = state_buy_ * decay;
         const double future_state_sell = state_sell_ * decay;
@@ -59,6 +74,7 @@ public:
 
     double predict_sell_intensity(Duration forecast_horizon) const {
         const double dt = forecast_horizon.count() * 1e-9;
+        if (dt < 0.0) return mu_sell_;
         const double decay = hft::spin_loop::fast_exp(-beta_ * dt);
         const double future_state_buy = state_buy_ * decay;
         const double future_state_sell = state_sell_ * decay;
@@ -69,6 +85,8 @@ public:
     void reset() {
         state_buy_ = 0.0;
         state_sell_ = 0.0;
+        buy_event_count_ = 0;
+        sell_event_count_ = 0;
         intensity_buy_ = mu_buy_;
         intensity_sell_ = mu_sell_;
         current_time_ = now();
@@ -80,6 +98,9 @@ private:
     double alpha_self_;
     double alpha_cross_;
     double beta_;
+    size_t max_history_;
+    size_t buy_event_count_;
+    size_t sell_event_count_;
 
     double intensity_buy_;
     double intensity_sell_;

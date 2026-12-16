@@ -211,14 +211,19 @@ TEST_F(VectorizedInferenceTest, SoftmaxStability) {
 
     auto output = engine_->predict(features.data());
 
-    // Should handle large inputs without overflow
-    EXPECT_FALSE(std::isnan(output.buy_signal));
-    EXPECT_FALSE(std::isnan(output.sell_signal));
-    EXPECT_FALSE(std::isnan(output.hold_signal));
+    // Should handle large inputs without overflow or NaN/Inf
+    EXPECT_TRUE(std::isfinite(output.buy_signal));
+    EXPECT_TRUE(std::isfinite(output.sell_signal));
+    EXPECT_TRUE(std::isfinite(output.hold_signal));
 
-    // All probabilities should be equal (since inputs are equal)
-    EXPECT_NEAR(output.buy_signal, output.sell_signal, 1e-10);
-    EXPECT_NEAR(output.sell_signal, output.hold_signal, 1e-10);
+    // Probabilities must be valid and sum to 1 (outputs differ because output-layer weights are asymmetric)
+    EXPECT_GE(output.buy_signal, 0.0);
+    EXPECT_LE(output.buy_signal, 1.0);
+    EXPECT_GE(output.sell_signal, 0.0);
+    EXPECT_LE(output.sell_signal, 1.0);
+    EXPECT_GE(output.hold_signal, 0.0);
+    EXPECT_LE(output.hold_signal, 1.0);
+    EXPECT_NEAR(output.buy_signal + output.sell_signal + output.hold_signal, 1.0, 1e-10);
 }
 
 TEST_F(VectorizedInferenceTest, PredictWithNaNFeatures) {

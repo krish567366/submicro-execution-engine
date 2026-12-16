@@ -126,14 +126,18 @@ private:
             const double* weights_row = &weights_input_hidden_[j * INPUT_SIZE];
             
             // Vectorized dot product: sum += weights[i] * input[i]
-            for (size_t i = 0; i < INPUT_SIZE; i += 8) {
+            size_t i = 0;
+            for (; i + 8 <= INPUT_SIZE; i += 8) {
                 __m512d w = _mm512_loadu_pd(&weights_row[i]);
                 __m512d x = _mm512_loadu_pd(&input[i]);
                 sum = _mm512_fmadd_pd(w, x, sum);  // Fused multiply-add
             }
             
-            // Horizontal reduction: sum all 8 elements
+            // Horizontal reduction: sum all 8 elements + scalar tail
             double result = _mm512_reduce_add_pd(sum);
+            for (; i < INPUT_SIZE; ++i) {
+                result += weights_row[i] * input[i];
+            }
             result += bias_hidden_[j];
             
             // Fast tanh approximation
@@ -147,13 +151,14 @@ private:
             const double* weights_row = &weights_input_hidden_[j * INPUT_SIZE];
             
             // Vectorized dot product
-            for (size_t i = 0; i < INPUT_SIZE; i += 4) {
+            size_t i = 0;
+            for (; i + 4 <= INPUT_SIZE; i += 4) {
                 __m256d w = _mm256_loadu_pd(&weights_row[i]);
                 __m256d x = _mm256_loadu_pd(&input[i]);
                 sum = _mm256_fmadd_pd(w, x, sum);  // Fused multiply-add
             }
             
-            // Horizontal reduction
+            // Horizontal reduction + scalar tail
             __m128d sum_high = _mm256_extractf128_pd(sum, 1);
             __m128d sum_low = _mm256_castpd256_pd128(sum);
             __m128d sum128 = _mm_add_pd(sum_low, sum_high);
@@ -161,6 +166,9 @@ private:
             sum128 = _mm_add_pd(sum128, sum_shuf);
             
             double result = _mm_cvtsd_f64(sum128);
+            for (; i < INPUT_SIZE; ++i) {
+                result += weights_row[i] * input[i];
+            }
             result += bias_hidden_[j];
             
             hidden_buffer_[j] = fast_tanh_simd(result);

@@ -316,7 +316,7 @@ public:
             0.5, 0.5, 0.3, 0.1, 1e-6, 1.5, 1000
         );
 
-        fpga_inference_ = std::make_unique<FPGA_DNN_Inference>(12, 8);
+        fpga_inference_ = std::make_unique<FPGA_DNN_Inference>();
 
         mm_strategy_ = std::make_unique<DynamicMMStrategy>(
             0.01, 0.20, 600.0, 10.0, 0.01, config_.simulated_latency_ns
@@ -600,7 +600,7 @@ private:
         const int MINIMUM_PERSISTENCE_TICKS = 12;
         const double OBI_THRESHOLD = 0.09;
 
-        auto features = FPGA_DNN_Inference::extract_features(
+        auto features = fpga_inference_->extract_features(
             current_tick,
             previous_tick,
             current_tick,

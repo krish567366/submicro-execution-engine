@@ -109,7 +109,7 @@ TEST_F(OrderBookReconstructorTest, ProcessModifyUpdate) {
     auto [best_bid, best_ask] = reconstructor_->get_top_of_book();
     ASSERT_TRUE(best_bid.has_value());
     EXPECT_DOUBLE_EQ(best_bid->price, 99.9);
-    EXPECT_DOUBLE_EQ(best_bid->quantity, 125.0); // 100.0 + 75.0 - 50.0
+    EXPECT_DOUBLE_EQ(best_bid->quantity, 175.0); // 100.0 (snapshot) + 50.0 (add) - 50.0 + 75.0 (modify)
 }
 
 TEST_F(OrderBookReconstructorTest, ProcessDeleteUpdate) {
@@ -208,8 +208,9 @@ TEST_F(OrderBookReconstructorTest, GetStatistics) {
     EXPECT_EQ(stats.total_updates, 2);
     EXPECT_EQ(stats.current_bid_levels, 4); // 3 original + 1 new
     EXPECT_EQ(stats.current_ask_levels, 4); // 3 original + 1 new
-    EXPECT_DOUBLE_EQ(stats.last_mid_price, (99.95 + 100.15) / 2.0);
-    EXPECT_DOUBLE_EQ(stats.last_spread, 100.15 - 99.95);
+    // Best bid improved to 99.95; best ask remains 100.1 (lower than 100.15)
+    EXPECT_DOUBLE_EQ(stats.last_mid_price, (99.95 + 100.1) / 2.0);
+    EXPECT_DOUBLE_EQ(stats.last_spread, 100.1 - 99.95);
 }
 
 TEST_F(OrderBookReconstructorTest, DeepOFICalculation) {

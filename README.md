@@ -20,22 +20,20 @@
 <b>Deterministic, nanosecond-precise execution engine for quantitative trading research</b>
 </p>
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen?style=for-the-badge)](.)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue?style=for-the-badge)](.github/workflows/ci.yml)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-blue?style=for-the-badge&logo=cplusplus)](.)
 [![Rust](https://img.shields.io/badge/Rust-1.70%2B-orange?style=for-the-badge&logo=rust)](.)
 [![License](https://img.shields.io/badge/license-Proprietary-red?style=for-the-badge)](LICENSE)
-[![x86-64 Only](https://img.shields.io/badge/Platform-x86--64-critical?style=for-the-badge&logo=intel)](BUILD_REQUIREMENTS.md)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20x86--64%20%7C%20macOS%20ARM64-informational?style=for-the-badge)](BUILD_REQUIREMENTS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=for-the-badge)](.)
 
 ---
 
-## ⚠️ IMPORTANT: Platform Requirements
+## ⚠️ IMPORTANT: Platform Support
 
-**This system requires x86-64 architecture (Intel/AMD) with AVX-512 support.**
-
-- ✅ **Linux x86-64**: Full support, < 1μs latency
-- ❌ **ARM64/Apple Silicon**: Not supported (missing AVX-512, TSX, RDTSC)
-- ❌ **Windows**: Not recommended (need PREEMPT_RT kernel)
+- ✅ **Linux x86-64**: Primary target for low-latency benchmarking (AVX2/AVX-512, RDTSC, isolated cores)
+- ✅ **macOS ARM64 (Apple Silicon)**: Supported for development and unit testing (NEON/scalar fallbacks; no DPDK/x86 intrinsics)
+- ❌ **Windows**: Not supported (POSIX/Linux RT kernel assumptions)
 
 **📖 See [BUILD_REQUIREMENTS.md](BUILD_REQUIREMENTS.md) for full details**
 
@@ -52,7 +50,7 @@
 
 ---
 
-### **890ns median latency** | **Deterministic replay** | **Lock-free architecture** | **Research-grade framework**
+### **890ns synthetic median target** | **Deterministic replay** | **Lock-free architecture** | **Research-grade framework**
 
 **[View Interactive Documentation →](https://submicro.krishnabajpai.me/)**
 
@@ -78,7 +76,7 @@ Traditional trading systems are black boxes with unpredictable latency, non-dete
 
 ### The Solution
 A **transparent, deterministic execution engine** that:
-- Achieves **sub-microsecond decision latency** (890ns median)
+- Targets **sub-microsecond synthetic decision latency** (~890ns median on isolated Linux x86-64; simulated NIC/FPGA)
 - Guarantees **bit-identical replay** for audit and debugging
 - Provides **nanosecond-level instrumentation** at every stage
 - Uses **zero-allocation hot paths** and lock-free data structures
@@ -102,7 +100,7 @@ A **transparent, deterministic execution engine** that:
 | Order Serialization | **34 ns** | 41 ns | 58 ns |
 
 **Measurement Precision:** ±5ns (TSC jitter) | ±17ns (PTP offset)  
-**Test Hardware:** Intel Xeon Platinum 8280 @ 2.7GHz, isolated core, RT kernel
+**Benchmark Scope:** Self-reported synthetic loop on Intel Xeon Platinum 8280 @ 2.7GHz (isolated core, RT kernel); FPGA (400ns busy-wait) and NIC/DPDK paths are simulated with no live exchange connectivity. See [Remaining Risks](docs/REMAINING_RISKS.md).
 
 </div>
 
@@ -190,6 +188,22 @@ scripts/run_backtest.py
 python3 scripts/verify_latency.py
 open dashboard/index.html  # Interactive metrics dashboard
 ```
+
+### Build and run the unit tests
+
+The core application and the complete C++ unit-test suite can be configured and
+built with CMake. Run the tests with CTest after the build:
+
+```bash
+cmake -S . -B build -DBUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+This project is a research/simulation framework, not a validated production
+trading system. Hardware-dependent latency, exchange connectivity, and other
+deployment limitations are documented in
+[Remaining Risks](docs/REMAINING_RISKS.md).
 
 <details>
 <summary><b>Expected Output (click to expand)</b></summary>

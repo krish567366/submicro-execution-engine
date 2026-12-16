@@ -5,6 +5,17 @@
 #include <array>
 #include <atomic>
 
+#ifndef HFT_CACHE_LINE
+#define HFT_CACHE_LINE 64
+#endif
+#ifndef HFT_UNLIKELY
+#if defined(__GNUC__) || defined(__clang__)
+#define HFT_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#define HFT_UNLIKELY(x) (x)
+#endif
+#endif
+
 namespace hft {
 
 // Timestamp Utilities (Nanosecond precision)
